@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Yu-Gi-Oh! — Buscador de Cartas</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Yu-Gi-Oh! — Buscador de Cartas</h1>
+      <p>
+        API usada:
+        <a href="https://db.ygoprodeck.com/api/v7/cardinfo.php" target="_blank">
+          https://db.ygoprodeck.com/api/v7/cardinfo.php
+        </a>
+      </p>
+    </header>
+
+    <div class="search-bar">
+      <input type="text" id="cardName" placeholder="Ej: Dark Magician" />
+      <select id="cardType">
+        <option value="">Todos los tipos</option>
+        <option value="Normal Monster">Normal Monster</option>
+        <option value="Effect Monster">Effect Monster</option>
+        <option value="Spell Card">Spell Card</option>
+        <option value="Trap Card">Trap Card</option>
+      </select>
+      <button id="searchBtn">Buscar</button>
+    </div>
+
+    <div class="pagination" id="paginationTop">
+      <button id="prevBtn" disabled>⬅ Anterior</button>
+      <span id="pageInfo"></span>
+      <button id="nextBtn">Siguiente ➡</button>
+    </div>
+
+    <div id="error" class="error"></div>
+    <div class="card-container" id="cardContainer"></div>
+
+    <div id="cardModal" class="modal">
+      <div class="modal-content">
+        <span id="closeModal" class="close">&times;</span>
+        <div id="modalBody"></div>
+      </div>
+    </div>
+
+    <script>
+      const searchBtn = document.getElementById("searchBtn");
+      const cardNameInput = document.getElementById("cardName");
+      const cardTypeSelect = document.getElementById("cardType");
+      const cardContainer = document.getElementById("cardContainer");
+      const errorDiv = document.getElementById("error");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const pageInfo = document.getElementById("pageInfo");
+
+      let allCards = [];
+      let currentPage = 1;
+      const cardsPerPage = 30;
+
+      async function fetchCards(name = "", type = "") {
+        try {
+          errorDiv.textContent = "";
+          cardContainer.innerHTML = "<p>Cargando cartas...</p>";
+
+          let url = "https://db.ygoprodeck.com/api/v7/cardinfo.php?";
+          if (name) url += `fname=${encodeURIComponent(name)}&`;
+          if (type) url += `type=${encodeURIComponent(type)}`;
+
+          const response = await fetch(url);
+          if (!response.ok) throw new Error("Error en la solicitud a la API");
+
+          const data = await response.json();
+          if (!data.data || data.data.length === 0) {
+            cardContainer.innerHTML = "<p>No se encontraron cartas.</p>";
+            allCards = [];
+            updatePagination();
+            return;
+          }
+
+          allCards = data.data;
+          currentPage = 1;
+          displayCards();
+          updatePagination();
+        } catch (error) {
+          console.error(error);
+          errorDiv.textContent =
+            "Error al obtener las cartas. Intenta nuevamente.";
+          cardContainer.innerHTML = "";
+        }
+      }
+
+      function displayCards() {
+        cardContainer.innerHTML = "";
+        const startIndex = (currentPage - 1) * cardsPerPage;
+        const endIndex = startIndex + cardsPerPage;
+        const cardsToShow = allCards.slice(startIndex, endIndex);
+
+        cardsToShow.forEach((card) => {
+          const cardDiv = document.createElement("div");
+          cardDiv.classList.add("card");
+          cardDiv.innerHTML = `
+          <img src="${card.card_images[0].image_url}" alt="${card.name}">
+          <h3>${card.name}</h3>
+          <p>${card.type}</p>
+        `;
+
+          cardDiv.addEventListener("click", () => {
+            const modal = document.getElementById("cardModal");
+            const modalBody = document.getElementById("modalBody");
+
+            modalBody.innerHTML = `
+            <h2>${card.name}</h2>
+            <img src="${card.card_images[0].image_url}" alt="${
+              card.name
+            }" style="width:200px; float:left; margin-right:20px;">
+            <p><strong>Tipo:</strong> ${card.type}</p>
+            ${
+              card.desc
+                ? `<p><strong>Descripción:</strong> ${card.desc}</p>`
+                : ""
+            }
+            ${card.atk ? `<p><strong>ATK:</strong> ${card.atk}</p>` : ""}
+            ${card.def ? `<p><strong>DEF:</strong> ${card.def}</p>` : ""}
+            ${card.level ? `<p><strong>Nivel:</strong> ${card.level}</p>` : ""}
+          `;
+            modal.style.display = "flex";
+          });
+
+          cardContainer.appendChild(cardDiv);
+        });
+
+        const closeModal = document.getElementById("closeModal");
+        closeModal.onclick = () => {
+          document.getElementById("cardModal").style.display = "none";
+        };
+
+        window.onclick = (event) => {
+          const modal = document.getElementById("cardModal");
+          if (event.target === modal) {
+            modal.style.display = "none";
+          }
+        };
+      }
+
+      function updatePagination() {
+        const totalPages = Math.ceil(allCards.length / cardsPerPage);
+        pageInfo.textContent = `Página ${currentPage} de ${totalPages || 1}`;
+        prevBtn.disabled = currentPage === 1;
+        nextBtn.disabled = currentPage === totalPages || totalPages === 0;
+      }
+
+      prevBtn.addEventListener("click", () => {
+        if (currentPage > 1) {
+          currentPage--;
+          displayCards();
+          updatePagination();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+
+      nextBtn.addEventListener("click", () => {
+        const totalPages = Math.ceil(allCards.length / cardsPerPage);
+        if (currentPage < totalPages) {
+          currentPage++;
+          displayCards();
+          updatePagination();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+
+      searchBtn.addEventListener("click", () => {
+        const name = cardNameInput.value.trim();
+        const type = cardTypeSelect.value;
+        fetchCards(name, type);
+      });
+
+      cardTypeSelect.addEventListener("change", () => {
+        const name = cardNameInput.value.trim();
+        const type = cardTypeSelect.value;
+        fetchCards(name, type);
+      });
+
+      // Cargar cartas iniciales
+      fetchCards();
+    </script>
+  </body>
+</html>
